@@ -1,0 +1,30 @@
+name: Report a mod bug
+description: Help reproduce a problem with one of Wren’s Realism Mods.
+body:
+  - type: input
+    id: mod
+    attributes:
+      label: Mod and version
+      placeholder: CRUMPLE 0.7
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can I reproduce it?
+      description: For crashes, include the vehicles involved, approximate speeds and angle of impact.
+  - type: input
+    id: setup
+    attributes:
+      label: Game build, VISE version and other active mods
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Optional clip, screenshots or relevant log lines
+      description: Reports are public. Remove personal information and private file paths before posting.
