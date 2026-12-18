@@ -1,4 +1,4 @@
-# Wren’s Realism Mods
+# realism persistence and cohesion compilation
 
 Standalone mods for GTA VI story mode. Pick the mods you want and install them individually.
 
