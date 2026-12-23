@@ -37,9 +37,9 @@ Optional **diagnostics/** (in the ZIP: **optional/diagnostics/**) are field tool
 
 ### Known limitations
 
-- Crumple 0.9.5 and Hemorrhage Player 0.4 adjust the cabin-crush and supplemental crash gates. Full severe-impact calibration and mission compatibility are unverified. NPC/NPC deformation, rollover and engine fragility remain open in [issue #1](https://github.com/wrenward/RPCC/issues/1). Native break permissions do not guarantee wheel loss. Exact dent/scratch persistence not supported.
+- Crumple 0.9.5 and Hemorrhage Player 0.4 adjust the cabin-crush and supplemental crash gates. Full severe-impact calibration and mission compatibility are unverified. NPC/NPC deformation and rollover behavior remain internal validation gaps. Community [issue #1](https://github.com/wrenward/RPCC/issues/1) reports earlier-build vehicle-mass/low-speed damage concerns, including excessive light-car deformation and engine fragility in 0.9.1; a 0.9.5 retest remains pending. Native break permissions do not guarantee wheel loss. Exact dent/scratch persistence not supported.
 - Dead Letter 0.4.6: one Jason field test verified advance, scene and attributed death. Final payment/reload/next-day rotation not live-verified. This build does not yet implement photographic evidence. Old save record formats cannot necessarily be read by earlier builds.
 - Gangland is experimental, uses a temporary debug menu and is not a completed autonomous world simulation. Other modules still require cross-module and story testing.
 - Any saved gameplay effects may remain after uninstall. Remove scripts while the game is closed and restore a separate pre-test save. The old public Crumple 0.9.1 package is retained for rollback, not installed alongside the new one.
 
-[Report an issue](https://github.com/wrenward/RPCC/issues/new?template=bug_report.yml) with module/version, game/VISE build, reproduction steps and relevant log lines. Remove personal paths or other private information before sharing.
+[Report an issue](https://github.com/wrenward/RPCC/issues/new?template=bug_report.yml) with module/version, release tag or download link if known, full suite or standalone, game/VISE build, reproduction steps and relevant log lines. Remove personal paths or other private information before sharing.

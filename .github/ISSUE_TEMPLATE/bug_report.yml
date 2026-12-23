@@ -1,11 +1,12 @@
 name: Report a mod bug
-description: Help reproduce a problem with one of Wren’s Realism Mods.
+description: Help reproduce a problem with an RPCC module.
 body:
   - type: input
     id: mod
     attributes:
-      label: Mod and version
-      placeholder: CRUMPLE 0.9.1
+      label: Module/version and where you downloaded it
+      description: Include the release tag or download link if known, and say full suite or standalone. The module startup line from vise.log is helpful; omit personal paths.
+      placeholder: Crumple 0.9.5 — standalone — rpcc-2026.12.22-preview
     validations:
       required: true
   - type: textarea
