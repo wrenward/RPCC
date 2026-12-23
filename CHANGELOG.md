@@ -1,25 +1,7 @@
-# Release history
+# Crumple-only release history
 
-[All mods and installation instructions](README.md)
+## 0.9.5 — 22 December 2026 experimental preview
 
-## CRUMPLE 0.9.1 · Test build · December 20, 2026
+Standalone package, native wheel and panel break requests, revised catastrophic crush gate and progressive engine wear. Live calibration and story compatibility remain underway. See README and the [RPCC release history](https://github.com/wrenward/RPCC/blob/main/CHANGELOG.md).
 
-[Download the 0.9.1 test ZIP](https://github.com/wrenward/crumple/raw/54927b7787d9e48f307719c3230998272f061dbe/crumple.zip)
-
-- Sustained sideswipes can retain reduced damage for up to 0.32 seconds through gaps in contact prediction. A direct hit can interrupt that protection.
-- Adjusted deformation for overturned vehicles and for collisions where two NPC vehicles detect each other above 18 km/h.
-- Crumple pauses when VISE reports a story mission. A vehicle being controlled by a script alone no longer triggers that pause.
-- Added an optional read-only deformation observer for collision logs.
-
-Remove older Crumple scripts and standalone StickyCars before installing. The story save key is unchanged.
-
-## CRUMPLE 0.7 · December 17, 2026
-
-[Download the original 0.7 ZIP](https://github.com/wrenward/crumple/raw/1721924cf01d3b60e0f8f9313fa625005a07cda5/crumple.zip)
-
-- Increased impact deformation for the player’s vehicle and nearby traffic.
-- Added tire failure based on the estimated point of impact on the player’s car.
-- Included StickyCars for heavy head-on impacts, with wheelspin when trying to pull free.
-- Included experimental story save support for vehicle health, dirt and burst tires.
-
-**Upgrade note** — Remove standalone StickyCars and older CRUMPLE scripts before installing this version.
+[0.9.1 rollback download](https://github.com/wrenward/RPCC/raw/54927b7787d9e48f307719c3230998272f061dbe/crumple.zip)

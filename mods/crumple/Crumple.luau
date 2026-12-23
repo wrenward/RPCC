@@ -1,5 +1,7 @@
--- Crumple 0.9.1 | VISE 1.0.2.1 | offline test | includes StickyCars
--- Replace 0.9.0. Do not run a second copy or standalone StickyCars.
+-- RPCC. Wheel and engine native research by LoronsoDev (gta6-vise-mods).
+-- Restore checks informed by korpsicle (real-garages-vi). See CREDITS.md.
+-- Crumple 0.9.5 | VISE 1.0.2.1 | offline test | includes StickyCars
+-- Replace earlier Crumple. Do not run a second copy or standalone StickyCars.
 -- Assumes deformation scale survives between refreshes. No game data overrides.
 -- Story key Crumple06 retains one vehicle's health, dirt and flats, not mesh dents.
 -- 1.0 is the assumed stock setting. Smaller values increased crush in 0.7.
@@ -25,7 +27,7 @@ local function weigh(v)
     local ok,m=pcall(vise.native.call,"ENTITY::_GET_ENTITY_MASS","h->f32",v)
     if ok and type(m)=="number" and m>0 and m<1e9 then return m end
 end
-local REFRESH=2.0
+local REFRESH=0.50
 local BURNOUT=true
 local MIN_CLOSE,HOLD=65/3.6,5.0
 local time,due,readyAt=0,0,0
@@ -44,7 +46,7 @@ local key="Crumple06"
 local n=vise.native
 local call=n.call
 local seen={}
-local function log(msg) vise.log("[Crumple 0.9.1] "..msg) end
+local function log(msg) vise.log("[Crumple 0.9.5] "..msg) end
 local function once(tag,msg)
     if not seen[tag] then seen[tag]=true log(tag.." "..tostring(msg)) end
 end
@@ -57,7 +59,7 @@ end
 -- Mission-entity alone is too broad (includes the player's regular truck).
 local function protected(v)
     local m=call("ENTITY::GET_ENTITY_MODEL","h->u64",v)
-    return (m=="0xE2DB600C92AC9F01" or m=="0x53A3F4AE497E0C3B")
+    return (m=="0xE2DB600C92AC9F01" or m=="0x53A3F4AE497E0C3B") -- vise-validate: model-hash
         and call("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",v)
 end
 local function supercar(v)
@@ -65,13 +67,13 @@ local function supercar(v)
     return ok and c==7
 end
 local function collect(set,x,y,z,car,watch)
-    call("0xF9ACE1E1A64A83B4","v3,f32,i32,i32->i32",x,y,z,45.0,set,2)
+    call("0xF9ACE1E1A64A83B4","v3,f32,i32,i32->i32",x,y,z,85.0,set,2)
     local size=call("0x539FE756AA0D1C8A","i32->i32",set)
     local cars,near,ordered={},{},{}
     for i=0,math.min(size,160)-1 do
         local item=call("0xF05489EDD8A5D1D3","i32,i32->i32",i,set)
         local v=call("0xE8C8E64C1A873751","i32->h",item)
-        if valid(v) and not cars[v] and not protected(v) then
+        if valid(v) and not cars[v] then
             local a,b,c=call("ENTITY::GET_ENTITY_COORDS","h,b->v3",v,true)
             local d=(a-x)^2+(b-y)^2+(c-z)^2
             local row={id=v,d=d,x=a,y=b,z=c}
@@ -82,7 +84,7 @@ local function collect(set,x,y,z,car,watch)
     -- Bound the pair check even in packed parking lots.
     table.sort(ordered,function(a,b) return a.d<b.d end)
     for i,row in ipairs(ordered) do
-        if i>32 then cars[row.id]=nil
+        if i>64 then cars[row.id]=nil
         elseif watch and i<=16 and row.d<=23*23 then near[#near+1]=row end
     end
     return cars,near
@@ -195,12 +197,27 @@ local function scrape(a,cars)
     end
     s.bridged=s.edge>raw
 end
+local function prepareParts(v,s)
+    if not s.wheeled or time<(s.partsDue or 0) then return end
+    s.partsDue=time+4
+    local function request(fn,sig,arg)
+        local ok,e=pcall(call,"VEHICLE::"..fn,sig,v,arg)
+        if not ok then once(fn,e) end
+    end
+    request("_ENABLE_VEHICLE_PART_BREAKING","h,i32->",1)
+    request("SET_VEHICLE_CAN_DEFORM_WHEELS","h,b->",true)
+    request("SET_VEHICLE_WHEELS_CAN_BREAK","h,b->",true)
+    local ok,b=pcall(call,"VEHICLE::_GET_VEHICLE_WHEELS_CAN_BREAK","h->b",v)
+    s.breakable=ok and tostring(b) or "unknown"
+    once("wheel permission "..s.breakable,"part and wheel flags requested")
+end
 local function tune(cars,car)
     local list,nextScale={},{}
     for v,a in pairs(cars) do
         local state=scaled[v] or {deadline=0,mass=weigh(v),super=supercar(v)}
         if state.road==nil then
             local ok,count=pcall(call,"VEHICLE::_GET_VEHICLE_WHEEL_COUNT","h->i32",v)
+            state.wheeled=ok and type(count)=="number" and count>=4
             state.road=ok and count==4 and state.mass~=nil and state.mass>=650 and state.mass<=3000
         end
         a.u,a.w,a.h=call("0x95BE623A0D24F67E","h,b->v3",v,false)
@@ -222,24 +239,28 @@ local function tune(cars,car)
         local other=a.target and a.target.state.mass
         local speed=3.6*(a.close or math.sqrt(a.u*a.u+a.w*a.w))
         local scale=response(speed,s.mass,other)
-        local npc=a.target and a.id~=car and a.target.id~=car and a.target.target==a
-        if npc and speed>=12 then
-            -- Request a stronger scale before likely traffic contact and briefly
-            -- through compression. No scripted health loss or engine damage.
-            s.npcAt,s.npcOther,s.npcSpeed=time,a.target.id,speed
-            -- Small increase for reciprocal NPC contacts above bump speeds.
-            -- Preserve the original maximum crush and the heavy side's advantage.
-            local lift=math.min(1,math.max(0,(speed-18)/7))
-            local requested=math.max(SCALE^1.085,scale^(1.085+0.12*lift))
+        local pair=a.target and speed>=12
+        if pair then
+            if a.id~=car and a.target.id~=car and a.target.target==a then
+                s.npcAt,s.npcOther,s.npcSpeed=time,a.target.id,speed
+            end
             if not s.hold or time>=s.hold or s.heldOther~=a.target.id then
-                s.heldScale=requested
-            else s.heldScale=math.min(s.heldScale,requested) end
+                s.heldScale=scale
+            else s.heldScale=math.min(s.heldScale,scale) end
             s.hold,s.heldOther=time+0.28,a.target.id
         end
-        if time<(s.hold or 0) and (not a.target or a.target.id==s.heldOther)
-            and a.id~=car and s.heldOther~=car then
+        if time<(s.hold or 0) and (not a.target or a.target.id==s.heldOther) then
             scale=s.heldScale
         end
+        -- Hold the final moving request through a wall hit or an unpredicted
+        -- reversal. Only actual contact may extend it, never ordinary braking.
+        local prev=s.prev
+        if not pair and prev and prev.scale and prev.scale<1 and time-prev.t<=0.18
+            and (prev.x-a.u)^2+(prev.y-a.w)^2+(prev.z-a.h)^2>=64 then
+            local ok,hit=pcall(call,"ENTITY::HAS_ENTITY_COLLIDED_WITH_ANYTHING","h->b",a.id)
+            if ok and hit then s.wallUntil,s.wallScale=time+0.18,prev.scale end
+        end
+        if not pair and time<(s.wallUntil or 0) then scale=math.min(scale,s.wallScale) end
         scrape(a,cars)
         if s.edge>0 then
             scale=math.max(scale,0.85*s.edge)
@@ -254,8 +275,16 @@ local function tune(cars,car)
         if a.target and speed>=6 and (a.id==car or a.target.id==car) then
             s.partner,s.approach,s.at=a.target.id,speed,time
         end
-        if (npc and speed>=12) or s.rolling or not s.value or math.abs(s.value-scale)>0.005 or time>=s.deadline
+        if scale<1 then prepareParts(a.id,s) end
+        if pair or s.rolling or not s.value or math.abs(s.value-scale)>0.005 or (scale<1 and time>=s.deadline)
             or (scale==1 and s.value~=1) then
+            if scale<1 and time>=(s.enableAt or 0) then
+                s.enableAt=time+1
+                for _,fn in ipairs({"VEHICLE::_SET_VEHICLE_DAMAGE_ENABLED","VEHICLE::SET_VEHICLE_CAN_BE_VISIBLY_DAMAGED"}) do
+                    local good,e=pcall(call,fn,"h,b->",a.id,true)
+                    if not good then once(fn,e) end
+                end
+            end
             local ok,err=pcall(apply,a.id,scale)
             if ok then s.value,s.deadline=scale,time+REFRESH
             else once("scale failed",err) end
@@ -285,6 +314,15 @@ local function survey(p,car,watch)
     call("0xEFAB646D8ED43960","i32->",set)
     if not ok then error(cars) end
     if car then cars[car]={id=car,x=x,y=y,z=z} end
+    -- Let short collision windows finish when traffic crosses the scan boundary.
+    local retained=0
+    for h,s in pairs(scaled) do
+        if retained<12 and not cars[h] and s.event and time-s.event.start<1 and valid(h) then
+            local a,b,c=call("ENTITY::GET_ENTITY_COORDS","h,b->v3",h,true)
+            cars[h]={id=h,x=a,y=b,z=c}
+            retained=retained+1
+        end
+    end
     tune(cars,car)
     pool={}
     if watch then
@@ -310,6 +348,51 @@ end
 local function unit(x)
     return type(x)=="number" and x>=0 and x<=1
 end
+-- Add only measured missing damage. Do not use the direct engine health setter.
+local emptySource=string.rep("\0",16)
+local engineDisabled=false
+local function damageEngine(v,before,amount)
+    if engineDisabled or not unit(before) or amount<=0 or amount>=before then return false end
+    local ok,e=pcall(call,"VEHICLE::_SET_VEHICLE_PART_GROUP_DAMAGE","h,u32,f32,b,b,h,i32->",
+        v,0xC647B0E0,amount,true,true,emptySource,0)
+    if not ok then engineDisabled=true once("engine writes disabled",e) end
+    return ok
+end
+local function wear(v,s)
+    if engineDisabled or not s.wheeled or time<(s.wearAt or 0) then return end
+    local dt=math.min(0.75,time-(s.lastWear or time))
+    s.lastWear,s.wearAt=time,time+0.5
+    local e=engine(v)
+    if not unit(e) then return end
+    if s.sent then
+        local pending=s.sent
+        s.sent=nil
+        if e>=pending.before-0.0001 then
+            s.wearStopped=true
+            once("wear stopped","no confirmed change or repair")
+        end
+        if e<pending.before-pending.amount-0.03 then
+            s.wearStopped=true
+            once("wear stopped","larger loss than requested or second impact")
+        end
+    end
+    if e>=0.70 then s.owed,s.wearStopped=0,false return end
+    if e<=0.03 or s.wearStopped then return end
+    if not call("VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING","h->b",v) then return end
+    local speed=call("ENTITY::GET_ENTITY_SPEED","h->f32",v)
+    s.owed=(s.owed or 0)+dt*(0.0003+0.0015*math.min(2,speed/27.78))
+    if s.owed>=0.005 then
+        local amount=math.min(s.owed,e-0.03)
+        s.owed=0
+        if damageEngine(v,e,amount) then
+            s.sent={before=e,amount=amount}
+            if not s.wearLogged then
+                s.wearLogged=true
+                log(string.format("wear id=%s engine=%.4f delta=%.4f",shortID(v),e,amount))
+            end
+        end
+    end
+end
 local function snapshot(v,model)
     local b,e,d=body(v),engine(v),dirt(v)
     if not (unit(b) and unit(e) and unit(d)) or b<=0 or e<=0 then
@@ -330,7 +413,11 @@ end
 local function restore(v,s)
     -- Apply once, never heal a car that is already worse.
     if body(v)>s.b+0.0001 then call("VEHICLE::SET_VEHICLE_BODY_HEALTH","h,f32->",v,s.b) end
-    if engine(v)>s.e+0.0001 then call("VEHICLE::SET_VEHICLE_ENGINE_HEALTH","h,f32->",v,s.e) end
+    local e=engine(v)
+    if unit(e) and e>s.e+0.001 then
+        local sent=damageEngine(v,e,e-s.e)
+        log(string.format("engine restore before=%.4f goal=%.4f sent=%s",e,s.e,tostring(sent)))
+    end
     if dirt(v)<s.d-0.0001 then call("VEHICLE::SET_VEHICLE_DIRT_LEVEL","h,f32->",v,s.d) end
     for i=1,4 do
         if s.mask:sub(i,i)=="1" and not flat(v,i) then burst(v,i) end
@@ -413,6 +500,9 @@ local function persist(p)
         end
     end
     if verifyRestore==v then
+        if record and math.abs(engine(v)-record.e)>0.025 then
+            log("restore engine differs from record, no second write")
+        end
         log("restore readback "..tostring(snapshot(v,m)))
         verifyRestore=nil
     end
@@ -446,7 +536,6 @@ local function impact(v,st,isPlayer)
     local factor=1
     local paired=st.untilTime and time<=st.untilTime
     if paired then factor=wheelFactor(st.mass,st.other) end
-    if not isPlayer and (not paired or (st.needsTouch and time>(st.touch or -1))) then return end
     if st.super then factor=factor*1.25 end
     if a.b-b<minLoss*factor then return end
     -- Incoming impulse in pre-collision frame. Right vector = (fy,-fx).
@@ -455,8 +544,21 @@ local function impact(v,st,isPlayer)
     local right=dx*a.fy-dy*a.fx
     local dv=math.sqrt(front*front+right*right)
     if dv<minImpulse*factor then return end
-    if not isPlayer and not call("ENTITY::HAS_ENTITY_COLLIDED_WITH_ANYTHING","h->b",v) then return end
+    if not call("ENTITY::HAS_ENTITY_COLLIDED_WITH_ANYTHING","h->b",v) then return end
     local yaw=a.fx*fy-a.fy*fx
+    -- Braking contributes to longitudinal delta-v. Require a stronger
+    -- hit when yaw alone would choose the corner. Keep the mass gate too.
+    -- Hold off overlapping samples of this same hit, not a later hard hit.
+    if dv<9.0 then
+        if time<(st.axialUntil or -1) then return end
+        if math.abs(right)<dv*0.12 then
+            st.axialUntil=time+0.18
+            if isPlayer then
+                log(string.format("tire spared t=%.2f axial dv=%.2f right=%.2f",time,dv,right))
+            end
+            return
+        end
+    end
     local axle=front>0 and 0 or 2
     local side=right
     if math.abs(front)<dv*0.22 then
@@ -481,7 +583,8 @@ local function impact(v,st,isPlayer)
         time,st.id,tostring(isPlayer),tostring(st.mass),tostring(paired and st.other or nil),factor))
     log(string.format("hit %s slot=%d dv=%.2f forward=%.2f right=%.2f yaw=%.3f loss=%.4f",
         labels[i],wheels[i],dv,front,right,yaw,a.b-b))
-    if not flat(v,i) then burst(v,i) end
+    -- Keep the stock wheel state visible for this test. Persistence can still restore a saved flat.
+    log("native wheel candidate "..st.id.." "..labels[i].." flat="..tostring(flat(v,i)))
     st.verify={at=time+0.22,i=i}
 end
 local function sampleLate()
@@ -503,6 +606,7 @@ local function refreshPair(h,k,s,b)
     apply(h,s.request)
     apply(k,b.request)
 end
+local nextWatch=0
 local function watchWheels(car)
     local mine=scaled[car]
     local function add(h,s)
@@ -527,7 +631,15 @@ local function watchWheels(car)
             me.untilTime,them.untilTime=mine.at+0.22,mine.at+0.22
         end
     end
-    -- Sample up to three extra, mutually predicted traffic pairs.
+    if time>=nextWatch then
+        nextWatch=time+0.08
+        for h,s in pairs(scaled) do
+            if h~=car and (s.event or (s.value and s.value<1)) and valid(h) then
+                add(h,s).active=time+0.25
+            end
+        end
+    end
+    -- Sample all mutually predicted traffic pairs.
     local selected={}
     for h,s in pairs(scaled) do
         local k=s.npcOther
@@ -538,7 +650,7 @@ local function watchWheels(car)
         end
     end
     table.sort(selected,function(a,b)return a.s.npcSpeed>b.s.npcSpeed end)
-    for i=1,math.min(3,#selected) do
+    for i=1,#selected do
         local q=selected[i]
         local h,k,s,b=q.h,q.k,q.s,q.b
         if valid(h) and valid(k) then
@@ -572,10 +684,13 @@ local function watchWheels(car)
             end
             r.after=nil
         end
-        if h~=car and (time>(r.untilTime or 0)+0.32 or not valid(h)) then
+        if h~=car and (time>math.max((r.untilTime or 0)+0.32,r.active or 0) or not valid(h)) then
             wheelStates[h]=nil
         elseif r.count==4 or r.count==6 or r.count==8 or r.count==10 then
-            impact(h,r,h==car)
+            if h==car or r.untilTime and time<=r.untilTime or time>=(r.sampleAt or 0) then
+                r.sampleAt=time+0.045
+                impact(h,r,h==car)
+            end
         end
     end
 end
@@ -707,48 +822,121 @@ local function rubber()
     ends=time+0.72
     log("burnout on, game reports "..tostring(call("0x03F9F3B7C0AFD657","h->b",v)))
 end
-local paused,resumeAt=false,0
-local function pause(reason)
-    resumeAt=time+1
-    if paused then return end
-    paused=true
-    pcall(leave)
-    for v,s in pairs(scaled) do
-        if s.value and s.value~=1 then
-            pcall(function() if valid(v) then apply(v,1.0) end end)
+-- Deformation is a whole-vehicle reading. Never infer cabin crush from HP alone.
+local empty=string.rep("\0",16)
+local function hp(p) return call("ENTITY::GET_ENTITY_HEALTH","h->i32",p) end
+local function occupants(v,player,car)
+    local seats={}
+    local function add(p)
+        if valid(p) and not seats[p] then
+            seats[p]={model=model(p),player=p==player}
         end
     end
-    wheelStates,scaled,late={},{},{}
-    candidate,verifyRestore=nil,nil
-    reset(nil)
-    log("paused | "..reason)
+    if car==v then add(player) end
+    local count=math.min(63,math.max(0,call("0xEA19D1F9563AA0E3","h->i32",v)))
+    for i=-1,count-1 do add(call("0x8F49AC9944BF22DD","h,i32->h",v,i)) end
+    return seats
 end
+local function crush(p,who,v)
+    if not valid(p) or model(p)~=who.model or call("ENTITY::IS_ENTITY_DEAD","h,b->b",p,false) then return end
+    local player=p==call("PLAYER::PLAYER_PED_ID","->h")
+    if player~=who.player or call("0xE5D157829F6B52FE","h,b->h",p,false)~=v then return end
+    local before=hp(p)
+    local target=0
+    if player then
+        local maximum=call("PED::GET_PED_MAX_HEALTH","h->i32",p)
+        if maximum<=0 then return end
+        target=math.max(1,math.floor(maximum*0.01+0.5))
+    end
+    if before<=target then return end
+    call("0x742054EA53D89812","h,i32,h,b,b->",p,target,empty,false,false)
+    log(string.format("crush player=%s hp=%d requested=%d actual=%d",tostring(player),before,target,hp(p)))
+end
+local function massive(r)
+    -- Same short window for both measurements. Old dents never qualify.
+    return r.impactDV>=28 and r.impactGain>=0.25
+end
+local function resolve(v,r)
+    local severe=massive(r)
+    log("contact "..shortID(v).." preRequest="..tostring(r.scale).." wheelsCanBreak="..tostring(r.permission))
+    local before=body(v)
+    -- Delta-v already reflects mass. Fill only the missing portion of a hard hit.
+    local floorLoss=math.min(0.55,math.max(0,r.dv-8)*0.023)*(1-0.85*r.edge)
+    local target=math.max(0,r.base-floorLoss)
+    if before>target+0.001 and before<=r.base+0.001 and floorLoss>0 then
+        local ok,e=pcall(call,"VEHICLE::SET_VEHICLE_BODY_HEALTH","h,f32->",v,target)
+        if not ok then once("body correction",e) end
+    end
+    log(string.format("collision t=%.2f id=%s player=%s dv=%.2f deform=%.4f gain=%.4f body=%.4f>%.4f>%.4f severe=%s",
+        time,shortID(v),tostring(r.player),r.dv,r.peak,r.gain,r.base,before,body(v),tostring(severe)))
+    if r.player then
+        log(string.format("crush gate dv=%.2f fresh=%.4f eligible=%s",r.impactDV,r.impactGain,tostring(severe)))
+    end
+    if severe then
+        for p,who in pairs(r.seats) do attempt("occupant",crush,p,who,v) end
+    end
+end
+local function observe(v,s,p,car)
+    if not valid(v) then return end
+    local x,y,z=call("ENTITY::GET_ENTITY_VELOCITY","h,i32->v3",v,-1)
+    local b=body(v)
+    local d=call("VEHICLE::_GET_VEHICLE_PERMANENT_DEFORMATION","h->f32",v)
+    local hit=call("ENTITY::HAS_ENTITY_COLLIDED_WITH_ANYTHING","h->b",v)
+    local last=s.prev
+    s.prev={t=time,x=x,y=y,z=z,b=b,d=d,hit=hit,edge=s.edge or 0,scale=s.value}
+    if not last or time-last.t>0.25 or b>last.b+0.035 or d<last.d-0.04 then s.event=nil return end
+    local r=s.event
+    if not r and (hit or last.hit) then
+        local dv=math.sqrt((x-last.x)^2+(y-last.y)^2+(z-last.z)^2)
+        if dv>=8 or d-last.d>=0.008 or b<last.b-0.01 then
+            r={start=time,base=last.b,scale=last.scale,permission=s.breakable,initial=last.d,peak=d,dv=dv,edge=last.edge,player=v==car,
+                origin=last,impactDV=dv,impactGain=math.max(0,d-last.d),seats=occupants(v,p,car)}
+            s.event=r
+        end
+    end
+    if not r then return end
+    r.peak=math.max(r.peak,d)
+    r.gain=r.peak-r.initial
+    if hit or last.hit then
+        r.dv=math.max(r.dv,math.sqrt((x-last.x)^2+(y-last.y)^2+(z-last.z)^2))
+    end
+    local a=r.origin
+    if time-a.t<=0.31 then
+        r.impactGain=math.max(r.impactGain,d-a.d)
+        if hit or last.hit then
+            r.impactDV=math.max(r.impactDV,math.sqrt((x-a.x)^2+(y-a.y)^2+(z-a.z)^2))
+        end
+    end
+    -- Allow stock fatalities and Hemorrhage Player to settle first.
+    if time-r.start>=0.65 then
+        s.event=nil
+        resolve(v,r)
+        s.prev.b=body(v)
+    end
+end
+
 local function tick(dt)
     time=time+dt
-    if ui and ui.mission_flag then
-        local ok,flag=pcall(ui.mission_flag)
-        if not ok then pause("mission flag error") return end
-        if flag==true or flag==1 then pause("story mission") return end
-    else
-        once("mission flag missing","model fallback only")
-    end
     local check=time>=checkAt
     local p=call("PLAYER::PLAYER_PED_ID","->h")
     if not valid(p) or dt>0.3 then
         reset(nil)
         wheelStates={}
+        for _,s in pairs(scaled) do s.prev,s.event=nil,nil end
         leave()
         return
     end
     local car=call("0xE5D157829F6B52FE","h,b->h",p,false)
     if not valid(car) then car=nil end
-    if car and protected(car) then pause("scripted supercar") return end
-    if paused then
-        if time<resumeAt then return end
-        paused=false
-        log("resumed | mission guards clear")
+    local saveOK=false
+    if check then
+        checkAt=time+0.1
+        if ui and ui.mission_flag then
+            local ok,m=pcall(ui.mission_flag)
+            saveOK=ok and (m==false or m==0)
+        else saveOK=true end
+        if saveOK then attempt("poll",poll) else candidate,verifyRestore=nil,nil end
     end
-    if check then checkAt=time+0.1 poll() end
     local v=car
     if v and call("VEHICLE::GET_DRIVER_OF_VEHICLE","h->h",v)~=p then v=nil end
     if current~=v then wheelStates={} reset(v) leave() end
@@ -756,6 +944,10 @@ local function tick(dt)
     if time>=due then
         due=time+(car and 0.085 or 0.11)
         attempt("survey",survey,p,car,watch)
+        for h,s in pairs(scaled) do
+            attempt("observe",observe,h,s,p,car)
+            attempt("wear",wear,h,s)
+        end
     end
     if #late>0 then attempt("traffic late",sampleLate) end
     attempt("wheel",watchWheels,v)
@@ -771,7 +963,7 @@ local function tick(dt)
         local good,e=pcall(rubber)
         if not good then disabled=true pcall(leave) once("burnout disabled",e) end
     elseif spinning then pcall(leave) end
-    if check then attempt("persistence",persist,p) end
+    if saveOK then attempt("persistence",persist,p) end
 end
 if ui and ui.save_get then pcall(ui.save_get,key) end
 vise.on_tick(function(dt)
@@ -779,4 +971,4 @@ vise.on_tick(function(dt)
     local ok,e=pcall(tick,dt)
     if not ok then reset(nil) pcall(leave) once("tick error",e) end
 end)
-log("loaded | sustained scrape + NPC response test + mission guard | full scale "..SCALE.." refresh "..REFRESH.."s")
+log("loaded | native wheels | mission damage ON | occupant crush ON | full scale "..SCALE.." refresh "..REFRESH.."s")

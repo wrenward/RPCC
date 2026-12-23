@@ -1,38 +1,11 @@
-# realism persistence and cohesion compilation
+# Crumple 0.9.5 — standalone field preview
 
-Standalone mods for GTA VI story mode. Pick the mods you want and install them individually.
+**[Download Crumple 0.9.5 standalone](releases/Crumple-0.9.5-standalone.zip)** · [Checksum](releases/SHA256SUMS.txt) · [Credits](CREDITS.md)
 
-## CRUMPLE · 0.9.1 (test build)
+Crumple is part of [RPCC](https://github.com/wrenward/RPCC) but runs independently. Includes StickyCars; do not load the standalone StickyCars script or multiple Crumple versions. Requires VISE; inspected environment 0.9.7 / game native profile 1.0.2.1. No runtime, DLLs or game assets included.
 
-**[Download CRUMPLE 0.9.1 test (.zip)](https://github.com/wrenward/crumple/raw/54927b7787d9e48f307719c3230998272f061dbe/crumple.zip)** · [Changelog](CHANGELOG.md) · [View the script](mods/crumple/Crumple.luau) · [Report a bug](https://github.com/wrenward/crumple/issues/new?template=bug_report.yml)
+Use a separate save. Close the game, remove all old versions from the watched scripts folder, copy scripts/Crumple.luau, and start story mode. Optional RPCC-Deformation-0.1.luau is an observer; copy it only for testing. Confirm [Crumple 0.9.5] loaded in vise.log.
 
-CRUMPLE makes crashes leave a mark. Clip a corner hard enough and you can blow the tire on that side. Hit another car head-on and you may have to reverse to break free.
+0.9.5 retains native wheel/panel break requests, weight/speed-based deformation, StickyCars, progressive engine wear and single vehicle persistence. It raises the catastrophic occupant damage gate to require a severe speed change and new deformation, but further live calibration is pending. Mission damage enabled; use a disposable save. NPC/NPC and rollover behavior, light-car engine fragility, and actual wheel breakage remain under test.
 
-| Feature | What to expect |
-| --- | --- |
-| Structural damage | Your car and nearby traffic can crumple more deeply on impact. |
-| Tire damage | A heavy hit can burst a tire on your car. The script estimates which corner took the hit. |
-| StickyCars | A hard head-on collision can lock the cars together briefly. Try reversing out. You may see the tires spin and smoke. |
-
-### Installation
-
-Requires VISE for offline story mode. [Previous 0.7 download and release notes](CHANGELOG.md)
-
-1. Close the game and extract `crumple.zip`.
-2. Remove earlier Crumple scripts (including `Crumple.luau`) and standalone StickyCars from your VISE `scripts` folder.
-3. Copy **`scripts/Crumple-0.9.1.luau`** from the ZIP into that folder. Keep only one copy. The [source in this repo](mods/crumple/Crumple.luau) is the same script under a shorter name.
-4. For collision logs, also copy [`RPCC-Deformation-0.1.luau`](mods/crumple/RPCC-Deformation-0.1.luau). This optional observer keeps logging during missions and makes no gameplay or save changes.
-5. Start story mode. Crumple runs automatically and pauses when VISE signals a story mission.
-
-### Known limitations
-
-- NPC collisions and prolonged sideswipes are still being tuned. When reporting a crash, mention whether the vehicles scraped or hit directly.
-- Story save support is experimental. The script tries to save body health, engine health, dirt and burst tires for one vehicle. It cannot recreate the shape of dents or individual scratches. Use a separate save when testing.
-
-### Troubleshooting and removal
-
-If nothing changes, look for `[Crumple 0.9.1] loaded` in `vise.log`. If the line is missing, check that VISE is running and the script is directly inside `scripts`.
-
-To uninstall, close the game, remove the Crumple script and any installed deformation observer from the scripts folder and restart. Removing the script won’t repair damage already saved by the game.
-
-[Report a problem](https://github.com/wrenward/crumple/issues/new?template=bug_report.yml) with the mod version, vehicles, approximate speeds and what happened. A short clip or relevant log lines help.
+[Previous public 0.9.1 test](https://github.com/wrenward/RPCC/raw/54927b7787d9e48f307719c3230998272f061dbe/crumple.zip) · [Open issue #1](https://github.com/wrenward/RPCC/issues/1). Remove the new script and restore the old script and spare save to roll back. Removing scripts does not reverse damage saved by the game.
